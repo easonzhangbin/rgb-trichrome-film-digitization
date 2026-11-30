@@ -20,21 +20,35 @@ STROKE = "#BAC8D7"
 FILL = "#F4F7FA"
 FONT_NAMES = ("Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Songti SC")
 
-BRANCHES = (
-    ("计量依据", "柯达 D-min：同卷空白片基", "FADGI：采集质量独立核验"),
-    ("灯板联动", "Mac 经 ST-LINK 读写 PWM", "快拍由灯板经快门线触发"),
-    ("分拍与测光", "统一曝光，分拍 R、G、B", "三张 RW2 → 片基线性 CFA"),
-    ("误差与调灯", "三路中值为共同参考", "最大偏差 → 有界整数 PWM"),
-    ("标定与验收", "核查曝光余量，同档新拍", "精密 ≤1%，通过后保存"),
-    ("翻拍与交付", "冻结灯档，三色翻拍与重建", "独立检查色彩、均匀性和配准"),
-)
+BRANCHES = {
+    "zh": (
+        ("计量依据", "柯达 D-min：同卷空白片基", "FADGI：采集质量独立核验"),
+        ("灯板联动", "Mac 经 ST-LINK 读写 PWM", "快拍由灯板经快门线触发"),
+        ("分拍与测光", "统一曝光，分拍 R、G、B", "三张 RW2 → 片基线性 CFA"),
+        ("误差与调灯", "三路中值为共同参考", "最大偏差 → 有界整数 PWM"),
+        ("标定与验收", "核查曝光余量，同档新拍", "精密 ≤1%，通过后保存"),
+        ("翻拍与交付", "冻结灯档，三色翻拍与重建", "独立检查色彩、均匀性和配准"),
+    ),
+    "en": (
+        ("Measurement basis", "Kodak D-min: same-roll base", "FADGI: verify capture quality"),
+        ("Lamp and camera sync", "Read/write PWM via ST-LINK", "Lamp triggers camera by cable"),
+        ("Capture and metering", "R, G, B at a shared exposure", "Three RW2s → linear base CFA"),
+        ("Error and PWM update", "Median of three as reference", "Max. error → bounded PWM"),
+        ("Calibration and acceptance", "Headroom and fixed-PWM retakes", "Precision ≤1%; save after pass"),
+        ("Digitization and delivery", "Lock PWM; capture and merge", "Check color, uniformity, alignment"),
+    ),
+}
+CENTER = {
+    "zh": ("RGB 负片", "翻拍闭环"),
+    "en": ("RGB negative", "digitization"),
+}
 
 
-def render(output, font_file):
+def render(output, font_file, language):
     fig = plt.figure(figsize=(6.3, 3.52), facecolor="white")
     ax = fig.add_axes([0, 0, 1, 1], xlim=(0, 6.3), ylim=(0, 3.52))
     ax.set_axis_off()
-    family = FontProperties(fname=font_file)
+    family = FontProperties(fname=font_file) if font_file else FontProperties(family="DejaVu Sans")
 
     def draw_box(x, y, width, height, fill, edge):
         ax.add_patch(FancyBboxPatch((x, y), width, height,
@@ -50,7 +64,8 @@ def render(output, font_file):
     center_x, center_y, center_width, center_height = 2.55, 1.33, 1.20, 0.86
     center_middle = center_y + center_height / 2
 
-    for index, (title, line1, line2) in enumerate(BRANCHES):
+    title_size, detail_size, center_size = (9.8, 8.05, 10.1) if language == "en" else (11.4, 9.1, 13.2)
+    for index, (title, line1, line2) in enumerate(BRANCHES[language]):
         left = index < 3
         row = index % 3
         x = left_x if left else right_x
@@ -65,28 +80,35 @@ def render(output, font_file):
                                 [DrawingPath.MOVETO] + [DrawingPath.CURVE4] * 3)
         ax.add_patch(PathPatch(connector, fill=False, color=CONNECTOR, linewidth=0.95))
         draw_box(x, y, box_width, box_height, FILL, STROKE)
-        label(title, x + 0.12, y + 0.73, 11.4)
-        label(line1, x + 0.12, y + 0.44, 9.1, MUTED)
-        label(line2, x + 0.12, y + 0.21, 9.1, MUTED)
+        label(title, x + 0.12, y + 0.73, title_size)
+        label(line1, x + 0.12, y + 0.44, detail_size, MUTED)
+        label(line2, x + 0.12, y + 0.21, detail_size, MUTED)
 
     draw_box(center_x, center_y, center_width, center_height, INK, INK)
-    label("RGB 负片", 3.15, 1.90, 13.2, "white", "center")
-    label("翻拍闭环", 3.15, 1.60, 13.2, "white", "center")
+    label(CENTER[language][0], 3.15, 1.90, center_size, "white", "center")
+    label(CENTER[language][1], 3.15, 1.60, center_size, "white", "center")
     fig.savefig(output, dpi=350, facecolor="white")
     plt.close(fig)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lang", choices=BRANCHES, default="zh")
     parser.add_argument("--font", type=Path, help="Path to a Simplified Chinese CJK font")
-    parser.add_argument("--output", type=Path, default=ROOT / "figures" / "mindmap.png")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    font = args.font or next((Path(entry.fname) for name in FONT_NAMES
-                              for entry in fontManager.ttflist if entry.name == name), None)
-    if font is None or not font.is_file():
-        parser.error("Install a Simplified Chinese CJK font or pass --font.")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    render(args.output, font)
+    font = args.font
+    if font is None and args.lang == "zh":
+        font = next((Path(entry.fname) for name in FONT_NAMES
+                     for entry in fontManager.ttflist if entry.name == name), None)
+        if font is None:
+            parser.error("Install a Simplified Chinese CJK font or pass --font.")
+    if font is not None and not font.is_file():
+        parser.error(f"Font file not found: {font}")
+    default_name = "mindmap.en.png" if args.lang == "en" else "mindmap.png"
+    output = args.output or ROOT / "figures" / default_name
+    output.parent.mkdir(parents=True, exist_ok=True)
+    render(output, font, args.lang)
 
 
 if __name__ == "__main__":
