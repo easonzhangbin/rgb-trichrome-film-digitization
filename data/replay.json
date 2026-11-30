@@ -1,0 +1,28 @@
+{
+  "experiment": "E",
+  "kind": "archived_rw2_offline_replay",
+  "max_relative_deviation_pct": 6.973909663355,
+  "measurement_roi_xyxy": [
+    0.47225473649825783,
+    0.10346118249128929,
+    0.5030283645470384,
+    0.9085535986498259
+  ],
+  "full_frame_clipped_sites_rgb": [
+    31530,
+    81284,
+    41506
+  ],
+  "selected_roi_clipped_sites_rgb": [
+    0,
+    0,
+    0
+  ],
+  "selected_roi_peak_rgb": [
+    0.7241902947425842,
+    0.711601734161377,
+    0.7715713381767273
+  ],
+  "rebased_exposure_safe": true,
+  "precision_passed": false
+}

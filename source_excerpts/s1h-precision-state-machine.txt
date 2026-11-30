@@ -1,0 +1,97 @@
+Source: S1H Native Tether 0.1.17 (Build 36), rgb_balance_precision_session.py
+Full upstream file SHA-256: 0cf7cdbb2c829fc279ee64cabe71a81d124a24ef2905ac185fdf600c89d795b4
+Copyright (c) 2026 Eason Zhang / easonzhangbin
+SPDX-License-Identifier: MIT
+See LICENSE-S1H-MIT.txt.
+
+Read-only source excerpt for auditing the offline confirmation adapter.
+Blank lines and original indentation are preserved within each excerpt.
+This is a partial listing of the application orchestration and does not execute.
+
+Lines 250–277: Reference-only exposure recovery before adjustment or confirmation.
+            report = session.analyze(lamp, raws) if meter is None else meter.finish(lamp, raws)
+            timing["report_finished"] = time.monotonic()
+            if meter is not None:
+                timing["frame_analysis"] = dict(meter.timings)
+            session.verify_measurement(report, raws)
+            entry = session.record_round(index, levels, report, pwm_compare=compares, timing=timing)
+            clipped = reference_recovery_channels(report)
+            if clipped and not comparison:
+                recovery = lower_clipped_lights(compares, clipped, pwm=True)
+                retry = index < max_rounds and recovery not in tested
+                message = exposure_recovery_message(clipped, retry)
+                timing["round_seconds"] = time.monotonic() - started
+                entry.update(exposure_recovery_channels=clipped, consecutive_passes=0,
+                             next_pwm_compare=recovery if retry else None)
+                manifest["consecutive_passes"] = 0
+                session.checkpoint()
+                session.host.emit("measurement", round=index, levels=levels, pwm_compare=compares,
+                                  target_percent=target, consecutive_passes=0, required_passes=required,
+                                  next_pwm_compare=recovery if retry else None,
+                                  next_levels=nominal_levels(recovery) if retry else None, exposure_recovery=message)
+                if not retry:
+                    raise RuntimeError(message)
+                compares = recovery
+                block.clear()
+                block_peaks = (0.0, 0.0, 0.0)
+                streak = 0
+                verification_pwm = None
+                continue
+
+Lines 318–373: Tuning, same-count validation, bounded proposal, and confirmation reset.
+        values = tuple(response["matrix"][i][i] for i in range(3))
+        block.append((error, values))
+        history.append((compares, values))
+        measured_peaks = response["reference_peak_by_led" if reference_only else "full_peak_by_led"]
+        block_peaks = tuple(max(previous, measured) for previous, measured in zip(block_peaks, measured_peaks))
+        if stable:
+            if error <= target:
+                if verifying:
+                    streak += 1
+                else:
+                    verification_pwm = compares
+            else:
+                verification_pwm = None
+                streak = 0
+        else:
+            streak = streak + 1 if error <= target else 0
+        entry["consecutive_passes"] = streak
+        manifest["consecutive_passes"] = streak
+        manifest["best_consecutive_passes"] = max(streak, manifest["best_consecutive_passes"])
+        last = (index, entry, response)
+        if best is None or error < best[1]["imbalance_percent"]:
+            best = last
+
+        passed = not comparison and streak >= required
+        next_pwm = None
+        if comparison:
+            if index < len(COMPARISON_METHODS):
+                next_pwm = compares
+        elif not passed and index < max_rounds:
+            # Keep a short resampling window for PWM settings just above the target.
+            if stable:
+                keep = verification_pwm == compares or (len(block) == 1 and error <= 2.0)
+            else:
+                keep = not use_burst and (len(block) < max(3, required) and min(item[0] for item in block) <= 2.0
+                                          or streak > 0 and len(block) < required + 2)
+            next_pwm = compares if keep else next_compares(compares, [v for _, v in block], block_peaks, tested,
+                                                           target, history=history, prefer_fine=pipeline is not None,
+                                                           fine_radius=4 if stable else 1,
+                                                           allow_lower_reference=reference_only)
+        entry["next_pwm_compare"] = next_pwm
+        timing["round_seconds"] = time.monotonic() - started
+        session.checkpoint()
+        session.host.emit(
+            "measurement", round=index, levels=levels, pwm_compare=compares, imbalance_percent=error,
+            deviations_percent=report.get("deviations_percent"), target_percent=target,
+            consecutive_passes=streak, required_passes=required, next_pwm_compare=next_pwm,
+            next_levels=nominal_levels(next_pwm) if next_pwm else None, shutter_advice=advice,
+        )
+        if passed or next_pwm is None:
+            break
+        if next_pwm != compares:
+            compares = next_pwm
+            block.clear()
+            block_peaks = (0.0, 0.0, 0.0)
+            streak = 0
+            verification_pwm = None

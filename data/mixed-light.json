@@ -1,0 +1,16 @@
+{
+  "experiment": "F",
+  "source_sequential_error_pct": 0.763277453819,
+  "mixed_before_error_pct": 17.921504386452536,
+  "mixed_after_error_pct": 3.060250403938669,
+  "mixed_before_pwm": [
+    251,
+    206,
+    279
+  ],
+  "mixed_after_pwm": [
+    259,
+    139,
+    358
+  ]
+}
